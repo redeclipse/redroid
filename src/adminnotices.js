@@ -74,6 +74,7 @@ module.exports = {
         if (this.data.last) url += `&since=${this.data.last}`;
         const ws = new WebSocket(url);
         this.live = ws;
+        let snapshots = 0;
         ws.addEventListener('message', event => {
             let msg;
             try {
@@ -82,7 +83,15 @@ module.exports = {
             catch {
                 return;
             }
-            if (msg.event === 'notice') this.notice(msg);
+            if (msg.event === 'notice') {
+                this.notice(msg);
+            }
+            // the master sends the list again when the session behind the socket ended, as when the bot's sign-in was signed out,
+            // and the socket stays open for the public, so it's opened again with a fresh sign-in
+            else if (msg.event === 'snapshot' && ++snapshots > 1) {
+                global.log.warn('Admin notices: the master dropped the session behind the live list, signing in again');
+                ws.close();
+            }
         });
         ws.addEventListener('close', () => {
             if (this.live !== ws || this.stopped) return;

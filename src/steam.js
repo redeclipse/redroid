@@ -112,7 +112,10 @@ module.exports = {
     async fetch(url, options = {}) {
         const res = await fetch(url, { ...options, signal: AbortSignal.timeout(this.config.timeout) });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return await res.json();
+        const json = await res.json();
+        // a restart loads the bot again in the same process, so what's still under way from before it must not save over the new one
+        if (this.stopped) throw new Error('the bot is stopping');
+        return json;
     },
     async service(method, input, { key = false, post = false } = {}) {
         const params = new URLSearchParams({ input_json: JSON.stringify(input) });

@@ -67,6 +67,7 @@ module.exports = {
     tokenat: 0,
     config: null, // config.accounts
     linked: new Map(), // Discord ID, or steam/ and a Steam ID -> { at, account }, the master's answer for a while, null for not linked
+    noroute: new Map(), // kind of lookup -> when the master last said it has no such route
     signintoken: null, // the bot's sign-in on the master
     signinpending: null, // the sign-in under way, which everyone wanting one waits on
 
@@ -198,10 +199,18 @@ module.exports = {
         const known = this.linked.get(key);
         if (known && Date.now() - known.at < (known.account ? this.config.cache : this.config.missing)) return known.account;
         let account = known ? known.account : null;
+        // a master too old for a lookup isn't asked again for a while, as it takes requests for routes it doesn't have for probing
+        if (Date.now() - (this.noroute.get(kind) || 0) < this.config.noroute) return account;
         try {
             const res = await this.request('GET', `/api/v1/accounts/${kind}/${id}`);
-            if (res.status === 200 && res.json && res.json.handle) account = { handle: res.json.handle, privilege: res.json.privilege || 'player' };
-            else if (res.status === 404) account = null;
+            if (res.status === 200 && res.json && res.json.handle) {account = { handle: res.json.handle, privilege: res.json.privilege || 'player' };}
+            else if (res.status === 404) {
+                account = null;
+                if (res.json && /isn't a route/.test(res.json.error)) {
+                    this.noroute.set(kind, Date.now());
+                    global.log.out(`Accounts: the master can't look accounts up by ${kind} yet`);
+                }
+            }
         }
         catch (err) {
             global.log.out(`Accounts: couldn't look up ${key}: ${err.message || err}`); // chat goes on without it

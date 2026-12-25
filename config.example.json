@@ -69,6 +69,7 @@
         "session": 1200000,
         "cache": 600000,
         "missing": 30000,
+        "noroute": 3600000,
         "timeout": 10000
     },
     "tools": {

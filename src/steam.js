@@ -37,6 +37,8 @@ const DISCORD_EMBEDTOTAL = 6000;
 const DISCORD_EMBEDSIZE = 4096;
 const NEWSPART = DISCORD_EMBEDSIZE - 200; // leaves room for the link after the last part
 const TRANSLATEMAX = 1500; // characters of a link to Google Translate
+// Characters that show nothing, which some names are made of
+const BLANK = /[\s\p{C}\u115F\u1160\u3164\uFFA0\u2800]/gu;
 const GROUPLINKS = 15; // files named in a post about several
 
 module.exports = {
@@ -461,7 +463,10 @@ module.exports = {
         const p = people.get(id) || {};
         // nobody can wear a standing in their own name, and Discord takes no blank one
         const worn = new RegExp(`[([{<]\\s*(?:${this.config.privileges.join('|')})\\s*[)\\]}>]`, 'gi');
-        const name = `${p.personaname || ''}`.normalize('NFKC').replace(worn, '').trim() || 'A Steam user';
+        const own = `${p.personaname || ''}`, plain = own.normalize('NFKC');
+        // only a name that wears one is changed, as others are often styled on purpose
+        const bare = plain.search(worn) >= 0 ? plain.replace(worn, '') : own;
+        const name = bare.replace(BLANK, '') ? bare.trim() : 'A Steam user';
         const standing = this.config.privileges.includes(p.privilege) ? ` (${p.privilege})` : '';
         return { name: `${name.slice(0, DISCORD_NAME - standing.length)}${standing}`, url: `${COMMUNITY}/profiles/${id}/`,
             ...p.avatarmedium ? { icon_url: p.avatarmedium } : {} };

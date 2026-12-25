@@ -452,8 +452,11 @@ module.exports = {
     },
     author(id, people) {
         const p = people.get(id) || {};
+        // nobody can wear a standing in their own name, and Discord takes no blank one
+        const worn = new RegExp(`[([{<]\\s*(?:${this.config.privileges.join('|')})\\s*[)\\]}>]`, 'gi');
+        const name = `${p.personaname || ''}`.normalize('NFKC').replace(worn, '').trim() || 'A Steam user';
         const standing = this.config.privileges.includes(p.privilege) ? ` (${p.privilege})` : '';
-        return { name: `${(p.personaname || 'A Steam user').slice(0, DISCORD_NAME - standing.length)}${standing}`, url: `${COMMUNITY}/profiles/${id}/`,
+        return { name: `${name.slice(0, DISCORD_NAME - standing.length)}${standing}`, url: `${COMMUNITY}/profiles/${id}/`,
             ...p.avatarmedium ? { icon_url: p.avatarmedium } : {} };
     },
 };

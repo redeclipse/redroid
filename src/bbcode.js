@@ -1,9 +1,10 @@
-const { escapeMarkdown } = require('discord.js');
-
 // Steam's BBCode as Discord text: news keeps its formatting as Markdown, while what people wrote is made plain, so neither
-// their Markdown nor their tags can dress anything up. Text outside tags is always escaped
+// their Markdown nor their tags can dress anything up. What people wrote is escaped whole, once its tags are gone, as pieces
+// escaped on their own can still make a link or a mention together
 
-const ESCAPE = { heading: true, bulletedList: true, numberedList: true, maskedLink: true };
+// What Discord could take for formatting: these anywhere but in a web address, and these where a line starts
+const MARKS = /(https?:\/\/[^\s<>[\]|\\`*]+)|[\\*_~|`[\]<]/gi;
+const STARTS = /^(\s*)(?:([#>+-])|(\d+)(?=[.)]))/gm;
 // Every tag Steam writes; anything else in brackets, such as [I think], is what someone typed, and stays
 const TAGS = new Set([ 'b', 'i', 'u', 'strike', 's', 'c', 'code', 'noparse', 'spoiler', 'h1', 'h2', 'h3', 'h4', 'h5', 'p', 'url', 'dynamiclink', 'img',
     'previewyoutube', 'video', 'quote', 'list', 'olist', '*', 'table', 'tr', 'th', 'td', 'hr', 'center', 'align', 'expand', 'carousel', 'emoticon' ]);
@@ -15,6 +16,9 @@ const PLAINMAX = 10000;
 // Marks an image's place in the text, with characters no text has once they're removed from it
 // eslint-disable-next-line no-control-regex
 const IMAGE = /\u0001([^\u0002]*)\u0002/;
+// Stand for a quote's line and a spoiler's ends until what people wrote is escaped
+const QUOTE = '\u0003';
+const SPOILER = '\u0004';
 const STRONG = { b: '**', i: '*', u: '__', strike: '~~', s: '~~' };
 const HEADS = { h1: '# ', h2: '## ', h3: '### ', h4: '### ', h5: '### ' };
 
@@ -25,10 +29,7 @@ module.exports = {
     },
 
     escape(text) {
-        // brackets, bars and tildes one by one, as what's harmless in this piece could make a link or a spoiler with the next, on
-        // either side of a tag; what's already escaped, and web addresses, stay as they are
-        const safe = escapeMarkdown(text, ESCAPE).replace(/\\.|https?:\/\/[^\s[\]|\\]+|[[\]|~]/gs, s => (s.length > 1 ? s : `\\${s}`));
-        return safe.replace(/<(?=[@#&:/ate])/g, '\\<').replace(/^(\s*)(>|-#)/gm, '$1\\$2');
+        return `${text}`.replace(MARKS, (s, link) => link || `\\${s}`).replace(STARTS, (s, pre, mark, num) => (mark ? `${pre}\\${mark}` : `${pre}${num}\\`));
     },
     // Cut to max characters at a space where there's one near, never leaving half a character, an escape or an open spoiler
     shorten(text, max) {
@@ -37,12 +38,13 @@ module.exports = {
         const space = cut.search(/\s\S*$/);
         if (space > max * 0.8) cut = cut.slice(0, space);
         cut = cut.replace(/[\uD800-\uDBFF]$/, '').replace(/\\+$/, '').trimEnd();
-        if ((cut.match(/(?<!\\)\|\|/g) || []).length % 2) cut += '||';
+        if ((cut.replace(/\\./g, '').match(/\|\|/g) || []).length % 2) cut += '||';
         return `${cut}...`;
     },
     // What someone wrote, as plain text
     plain(text) {
-        return this.convert(`${text || ''}`.slice(0, PLAINMAX), false).trim();
+        const lines = this.convert(`${text || ''}`.slice(0, PLAINMAX), false).trim().split('\n');
+        return lines.map(l => (l.startsWith(QUOTE) ? `> ${this.escape(l.slice(1))}` : this.escape(l))).join('\n').replaceAll(QUOTE, '').replaceAll(SPOILER, '||');
     },
     // News as { text, image } parts in order, each part's image coming after its text
     news(text) {
@@ -60,7 +62,7 @@ module.exports = {
     },
     address(href) {
         if (!/^https?:\/\//i.test(href)) return '';
-        return href.replace(/[\s<>]/g, '').replace(/\(/g, '%28').replace(/\)/g, '%29');
+        return href.replace(/\s/g, '').replace(/[()<>[\]|\\`*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
     },
     convert(text, format) {
         const root = { tag: '', out: '', items: [] }, stack = [ root ];
@@ -70,14 +72,14 @@ module.exports = {
             this.wrap(node, top(), format);
         };
         // eslint-disable-next-line no-control-regex
-        const clean = String(text || '').replace(/\r/g, '').replace(/[\u0001\u0002]/g, '');
+        const clean = String(text || '').replace(/\r/g, '').replace(/[\u0001-\u0004]/g, '');
         for (const token of clean.split(TOKEN)) {
             const m = token.match(/^\[(\/?)([a-z][a-z0-9]*|\*)([\s\S]*)\]$/i);
             const tag = m ? m[2].toLowerCase() : '';
             const raw = stack.some(n => n.tag === 'noparse' || n.tag === 'code' || n.tag === 'c');
             const closes = m && m[1] && stack.some(n => n.tag === tag);
             if (!m || !TAGS.has(tag) || (raw && !(closes && top().tag === tag))) {
-                top().out += raw && format && top().tag !== 'noparse' ? token : this.escape(token);
+                top().out += !format || (raw && top().tag !== 'noparse') ? token : this.escape(token);
             }
             else if (m[1]) {
                 // closing a tag closes those left open inside it
@@ -122,8 +124,8 @@ module.exports = {
         }
         else if (tag === 'quote') {
             const who = node.attr.split(';')[0];
-            const lines = format ? inner : this.shorten(inner.replace(/^> .*$/gm, '').replace(/\n{2,}/g, '\n').trim(), QUOTEMAX);
-            parent.out += `\n${`${who ? `${this.escape(who)}: ` : ''}${lines}`.split('\n').map(l => `> ${l}`).join('\n')}\n`;
+            const lines = format ? inner : this.shorten(inner.split('\n').filter(l => !l.startsWith(QUOTE)).join('\n').replace(/\n{2,}/g, '\n').trim(), QUOTEMAX);
+            parent.out += `\n${`${who ? `${format ? this.escape(who) : who}: ` : ''}${lines}`.split('\n').map(l => `${format ? '> ' : QUOTE}${l}`).join('\n')}\n`;
         }
         else if (tag === '*') {
             const item = inner.replace(/\n{2,}/g, '\n').replace(/\n/g, '\n  ');
@@ -138,7 +140,7 @@ module.exports = {
         else if (tag === 'td' || tag === 'th') {parent.items.push(inner.replace(/\s*\n\s*/g, ' '));}
         else if (tag === 'tr') {parent.out += `\n${node.items.join(' | ') || inner}`;}
         else if (tag === 'table') {parent.out += `\n${inner}\n`;}
-        else if (tag === 'spoiler') {parent.out += inner ? `||${inner}||` : '';}
+        else if (tag === 'spoiler') {parent.out += inner ? `${format ? '||' : SPOILER}${inner}${format ? '||' : SPOILER}` : '';}
         else if (tag === 'p') {parent.out += `${out}${format ? '\n\n' : '\n'}`;}
         else if (HEADS[tag] && !IMAGE.test(out)) {parent.out += inner ? `\n\n${format ? HEADS[tag] : ''}${inner.replace(/\s*\n\s*/g, ' ')}\n` : '';}
         else if (format && inner && (tag === 'c' || tag === 'code')) {

@@ -137,12 +137,24 @@ module.exports = {
             if (inner) lines.unshift(inner);
             parent.out += `\n${lines.join('\n')}\n\n`;
         }
-        else if (tag === 'td' || tag === 'th') {parent.items.push(inner.replace(/\s*\n\s*/g, ' '));}
-        else if (tag === 'tr') {parent.out += `\n${node.items.join(' | ') || inner}`;}
-        else if (tag === 'table') {parent.out += `\n${inner}\n`;}
-        else if (tag === 'spoiler') {parent.out += inner ? `${format ? '||' : SPOILER}${inner}${format ? '||' : SPOILER}` : '';}
-        else if (tag === 'p') {parent.out += `${out}${format ? '\n\n' : '\n'}`;}
-        else if (HEADS[tag] && !IMAGE.test(out)) {parent.out += inner ? `\n\n${format ? HEADS[tag] : ''}${inner.replace(/\s*\n\s*/g, ' ')}\n` : '';}
+        else if (tag === 'td' || tag === 'th') {
+            parent.items.push(inner.replace(/\s*\n\s*/g, ' '));
+        }
+        else if (tag === 'tr') {
+            parent.out += `\n${node.items.join(' | ') || inner}`;
+        }
+        else if (tag === 'table') {
+            parent.out += `\n${inner}\n`;
+        }
+        else if (tag === 'spoiler') {
+            parent.out += inner ? `${format ? '||' : SPOILER}${inner}${format ? '||' : SPOILER}` : '';
+        }
+        else if (tag === 'p') {
+            parent.out += `${out}${format ? '\n\n' : '\n'}`;
+        }
+        else if (HEADS[tag] && !IMAGE.test(out)) {
+            parent.out += inner ? `\n\n${format ? HEADS[tag] : ''}${inner.replace(/\s*\n\s*/g, ' ')}\n` : '';
+        }
         else if (format && inner && (tag === 'c' || tag === 'code')) {
             parent.out += inner.includes('\n') ? `\n\`\`\`\n${inner.replace(/`{3}/g, '\'\'\'')}\n\`\`\`\n` : `\`${inner.replace(/`/g, '\'')}\``;
         }
@@ -151,6 +163,8 @@ module.exports = {
             const mark = STRONG[tag];
             parent.out += out.replace(/^(\s*)([^\n]*?)(\s*)$/gm, (all, pre, mid, post) => (mid ? `${pre}${mark}${mid}${mark}${post}` : all));
         }
-        else {parent.out += out;}
+        else {
+            parent.out += out;
+        }
     },
 };

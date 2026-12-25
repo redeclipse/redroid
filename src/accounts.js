@@ -203,7 +203,9 @@ module.exports = {
         if (Date.now() - (this.noroute.get(kind) || 0) < this.config.noroute) return account;
         try {
             const res = await this.request('GET', `/api/v1/accounts/${kind}/${id}`);
-            if (res.status === 200 && res.json && res.json.handle) {account = { handle: res.json.handle, privilege: res.json.privilege || 'player' };}
+            if (res.status === 200 && res.json && res.json.handle) {
+                account = { handle: res.json.handle, privilege: res.json.privilege || 'player' };
+            }
             else if (res.status === 404) {
                 account = null;
                 if (res.json && /isn't a route/.test(res.json.error)) {

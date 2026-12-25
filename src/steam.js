@@ -152,7 +152,7 @@ module.exports = {
         if (!json.appnews || !Array.isArray(json.appnews.newsitems)) throw new Error('the answer had no news in it');
         const list = this.expect(json.appnews.newsitems, this.data.news);
         if (!this.data.news) {
-            this.data.news = Object.fromEntries(list.map(o => [ o.gid, o.date ]));
+            this.data.news = Object.fromEntries(list.map(o => [ o.gid, o.date || 1 ]));
             this.save();
             return [];
         }
@@ -188,7 +188,7 @@ module.exports = {
                 }
                 continue;
             }
-            items.push({ time: old ? o.timestamp_updated : o.timestamp_created, author: o.author.steamid, embed: author => this.reviewembed(o, author, !!old),
+            items.push({ time: old ? o.timestamp_updated : o.timestamp_created, author: (o.author || {}).steamid, embed: author => this.reviewembed(o, author, !!old),
                 mark: () => { seen[o.recommendationid] = entry(o); } });
         }
         if (changed) this.save();
@@ -244,7 +244,7 @@ module.exports = {
         }
         if (ids.length) this.expect(topics, ids);
         if (!seen) {
-            this.data.topics = Object.fromEntries(topics.map(o => [ o.gidforumtopic, o.lastpost_date || o.originalpost_date ]));
+            this.data.topics = Object.fromEntries(topics.map(o => [ o.gidforumtopic, o.lastpost_date || o.originalpost_date || 0 ]));
             this.save();
             return [];
         }
@@ -253,7 +253,7 @@ module.exports = {
             const id = o.gidforumtopic, last = seen[id];
             if (last === undefined) {
                 items.push({ time: o.originalpost_date, author: this.steamid(o.originalpost_accountid), embed: author => this.topicembed(o, author),
-                    mark: () => { seen[id] = o.originalpost_date; } });
+                    mark: () => { seen[id] = o.originalpost_date || 0; } });
             }
             if (!o.replies || o.lastpost_date <= (last === undefined ? 0 : last)) continue;
             for (const { reply, index } of await this.replies(forum, id, last || 0)) {
@@ -304,7 +304,7 @@ module.exports = {
             return { list: (res.publishedfiledetails || []).filter(o => o.result === 1), cursor: res.next_cursor };
         }, o => seen && seen[o.publishedfileid]), seen);
         if (!seen) {
-            this.data[kind] = Object.fromEntries(list.map(o => [ o.publishedfileid, o.time_created ]));
+            this.data[kind] = Object.fromEntries(list.map(o => [ o.publishedfileid, o.time_created || 1 ]));
             this.save();
             return [];
         }
@@ -316,7 +316,7 @@ module.exports = {
         }
         return [ ...groups.values() ].map(group => ({ time: group[0].time_created, author: group[0].creator, embed: author => this.fileembed(kind, group, author),
             mark: () => {
-                for (const o of group) seen[o.publishedfileid] = o.time_created;
+                for (const o of group) seen[o.publishedfileid] = o.time_created || 1;
             } }));
     },
     fileembed(kind, group, author) {
@@ -339,6 +339,21 @@ module.exports = {
         return { ...embed, title: `${group.length} ${FILES[kind].many}`, description: lines.join('\n') };
     },
 
+    // A time as an embed has it, which one without a time goes without
+    when(time) {
+        return time > 0 ? new Date(time * 1000).toISOString() : undefined;
+    },
+    // Something Steam sent that can't be made into a post is passed over, so it can't stop everything after it
+    build(what, fun) {
+        try {
+            return fun();
+        }
+        catch (err) {
+            global.log.warn(`Steam: couldn't make a post of ${what}, which was passed over: ${err.stack || err}`);
+            return null;
+        }
+    },
+
     // News in full, in as many embeds as it takes, split where a section or a list item starts
     newsembeds(o) {
         const parts = [];
@@ -358,7 +373,7 @@ module.exports = {
         const link = `${NEWSPAGE}/${o.gid}`, end = embeds[embeds.length - 1];
         embeds[0] = { title: this.title('', o.title).replace(/^: /, '') || 'News', url: link, ...embeds[0] };
         end.description = `${end.description ? `${end.description}\n\n` : ''}[Read it on Steam](${link})`;
-        end.timestamp = new Date(o.date * 1000).toISOString();
+        end.timestamp = this.when(o.date);
         if (embeds.length === 1) embeds[0] = { ...embeds[0], ...end };
         return embeds;
     },
@@ -406,7 +421,7 @@ module.exports = {
     },
     async postnews(list) {
         for (const o of list) {
-            const posts = this.pack(this.newsembeds(o));
+            const posts = this.build(`news ${o.gid}`, () => this.pack(this.newsembeds(o))) || [];
             // the posts of it already up, if the last check was cut short
             const part = this.data.part && this.data.part.gid === o.gid ? this.data.part.sent : 0;
             for (let i = part; i < posts.length; i++) {
@@ -414,14 +429,14 @@ module.exports = {
                 this.data.part = { gid: o.gid, sent: i + 1 };
                 this.save();
             }
-            this.data.news[o.gid] = o.date;
+            this.data.news[o.gid] = o.date || 1;
             delete this.data.part;
             this.save();
         }
     },
     async postitems(items) {
         if (!items.length || this.stopped) return;
-        items.sort((a, b) => a.time - b.time);
+        items.sort((a, b) => (a.time || 0) - (b.time || 0));
         const over = items.length - this.config.catchup;
         if (over > 0) {
             const text = `${over} older ${over === 1 ? 'post' : 'posts'} from Steam ${over === 1 ? 'was' : 'were'} skipped, as there were too many to catch up on. [See them on Steam](${COMMUNITY}/app/${this.config.appid})`;
@@ -431,15 +446,15 @@ module.exports = {
         }
         const people = await this.people(items.map(item => item.author));
         for (const item of items) {
-            const embed = { ...item.embed(this.author(item.author, people)), timestamp: new Date(item.time * 1000).toISOString() };
-            if (this.stopped || !await this.send(this.channels.updates, [ embed ])) return;
+            const embed = this.build(`something by ${item.author}`, () => ({ ...item.embed(this.author(item.author, people)), timestamp: this.when(item.time) }));
+            if (this.stopped || (embed && !await this.send(this.channels.updates, [ embed ]))) return;
             item.mark();
             this.save();
         }
     },
     // The names, avatars and Red Eclipse standing behind Steam ids; a post goes out without them when they can't be had
     async people(ids) {
-        const people = new Map(), all = [ ...new Set(ids) ];
+        const people = new Map(), all = [ ...new Set(ids.filter(id => id)) ];
         try {
             for (let i = 0; i < all.length; i += PAGE) {
                 const params = new URLSearchParams({ key: this.config.key, steamids: all.slice(i, i + PAGE).join(',') });

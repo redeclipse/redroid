@@ -55,7 +55,7 @@ module.exports = {
     },
 
     attr(raw) {
-        const m = raw.match(/(?:=|src=)\s*"?([^"\]]*)"?/i);
+        const m = raw.match(/\b(?:src|href)=\s*"?([^"\]\s]*)"?/i) || raw.match(/=\s*"?([^"\]]*)"?/);
         return m ? m[1].trim() : '';
     },
     address(href) {

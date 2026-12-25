@@ -173,6 +173,8 @@ module.exports = {
         let changed = false;
         for (const o of list) {
             const old = seen[o.recommendationid];
+            // Steam's answers can come from a cache older than the last one, whose verdict isn't a change
+            if (old && o.timestamp_updated < old.time) continue;
             if (old && old.up === entry(o).up) {
                 // an edit that leaves the verdict alone is only noted
                 if (old.time !== o.timestamp_updated) {

@@ -151,7 +151,9 @@ module.exports = {
             this.save();
             return [];
         }
-        return list.filter(o => !this.data.news[o.gid]).sort((a, b) => a.date - b.date);
+        // when news is taken down, news from before the first check comes into the list in its place
+        const first = Math.min(...Object.values(this.data.news));
+        return list.filter(o => !this.data.news[o.gid] && !(o.date < first)).sort((a, b) => a.date - b.date);
     },
 
     async reviews() {

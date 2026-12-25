@@ -25,7 +25,10 @@ module.exports = {
     },
 
     escape(text) {
-        return escapeMarkdown(text, ESCAPE).replace(/<(?=[@#&:/ate])/g, '\\<').replace(/^(\s*)(>|-#)/gm, '$1\\$2');
+        // brackets, bars and tildes one by one, as what's harmless in this piece could make a link or a spoiler with the next, on
+        // either side of a tag; what's already escaped, and web addresses, stay as they are
+        const safe = escapeMarkdown(text, ESCAPE).replace(/\\.|https?:\/\/[^\s[\]|\\]+|[[\]|~]/gs, s => (s.length > 1 ? s : `\\${s}`));
+        return safe.replace(/<(?=[@#&:/ate])/g, '\\<').replace(/^(\s*)(>|-#)/gm, '$1\\$2');
     },
     // Cut to max characters at a space where there's one near, never leaving half a character, an escape or an open spoiler
     shorten(text, max) {

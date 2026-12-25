@@ -4,10 +4,10 @@ const { escapeMarkdown } = require('discord.js');
 // their Markdown nor their tags can dress anything up. Text outside tags is always escaped
 
 const ESCAPE = { heading: true, bulletedList: true, numberedList: true, maskedLink: true };
-// Every tag Steam writes; anything else in brackets is what someone typed, and stays
+// Every tag Steam writes; anything else in brackets, such as [I think], is what someone typed, and stays
 const TAGS = new Set([ 'b', 'i', 'u', 'strike', 's', 'c', 'code', 'noparse', 'spoiler', 'h1', 'h2', 'h3', 'h4', 'h5', 'p', 'url', 'dynamiclink', 'img',
     'previewyoutube', 'video', 'quote', 'list', 'olist', '*', 'table', 'tr', 'th', 'td', 'hr', 'center', 'align', 'expand', 'carousel', 'emoticon' ]);
-const TOKEN = /(\[\/?(?:[a-z][a-z0-9]*|\*)(?:[= ][^\]\n]*)?\])/i;
+const TOKEN = /(\[\/?(?:[a-z][a-z0-9]*|\*)(?:=[^\]\n]*| +[a-z_]+=[^\]\n]*)?\])/i;
 const IMAGES = 'https://clan.akamai.steamstatic.com/images';
 const QUOTEMAX = 200;
 // How much of what someone wrote is looked at, far more than is ever shown, so nothing they write can keep the bot busy

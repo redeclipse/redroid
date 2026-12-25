@@ -1,6 +1,6 @@
-const { RESTJSONErrorCodes } = require('discord.js');
+const { ChannelType, RESTJSONErrorCodes } = require('discord.js');
 
-// The bot's own posts to its channels, log entries, audit embeds, notices, admin notices and find players lines, each channel taking them in turn under Discord's
+// The bot's own posts to its channels, log entries, audit embeds, notices, admin notices, find players lines and posts from Steam, each channel taking them in turn under Discord's
 // 5 posts every 5 seconds: notices waiting together are merged and never lost, audit and admin notice embeds waiting together are packed up to
 // 10 per post, identical log entries waiting together are counted, and log or audit entries past the backlog are dropped, oldest first
 // What Discord allows, which no setting changes: characters in a post, in an embed's description, embeds per post, and total embed characters per post
@@ -72,6 +72,21 @@ module.exports = {
         this.pump(line);
         return true;
     },
+    // A post of embeds from Steam, for the announcements or updates channel, mentioning no one; publish passes it on to the servers
+    // following an announcement channel. Resolves with { sent } or { err } once Discord has answered, so what sent it can try again
+    steam(id, embeds, publish) {
+        const line = this.line(id);
+        if (!line) return Promise.resolve({ sent: false });
+        return new Promise(done => {
+            line.items.push({ kind: 'steam', embeds, publish, done });
+            this.pump(line);
+        });
+    },
+    // Forgets what's waiting for a channel, telling whoever is waiting on it
+    drop(line) {
+        for (const item of line.items) if (item.done) item.done({ sent: false });
+        line.items = [];
+    },
     // An audit embed for the audit channel
     audit(embed) {
         const line = this.line(this.bot && this.bot.config.channels.audit);
@@ -134,20 +149,24 @@ module.exports = {
             }
             const chan = this.bot.online === true ? this.bot.channels.cache.get(line.id) : null;
             if (!chan) {
-                line.items = [];
+                this.drop(line);
                 break;
             }
             const item = this.take(line);
             line.sent.push(Date.now());
             try {
                 const sent = await chan.send({ content: item.content, embeds: item.embeds, allowedMentions: item.allowedMentions });
+                if (item.done) item.done({ sent: true });
+                // not waited for, as Discord allows few of these an hour
+                if (item.publish && chan.type === ChannelType.GuildAnnouncement) sent.crosspost().catch(err => global.log.warn(`Post: couldn't publish a post in ${chan.name}: ${err.message}`));
                 if (item.react) await global.tools.react(sent, item.react).catch(err => global.log.out(`Post: couldn't react in ${chan.name}: ${err.message}`));
             }
             catch (err) {
+                if (item.done) item.done({ sent: false, err });
                 // Console only from here, as the log channel may be the one refusing
                 if (err && (err.code === RESTJSONErrorCodes.MissingAccess || err.code === RESTJSONErrorCodes.MissingPermissions)) {
                     global.log.out(`Post: ${chan.name} refused the bot (${err.message}), dropping ${line.items.length} waiting and leaving it alone for ${this.config.pause / 60000} minutes.`);
-                    line.items = [];
+                    this.drop(line);
                     line.dropped = 0;
                     line.paused = Date.now() + this.config.pause;
                 }
@@ -180,6 +199,7 @@ module.exports = {
             return { content, embeds };
         }
         if (head.kind === 'admin') return { embeds: this.pack(line, head), allowedMentions: { parse: [] } };
+        if (head.kind === 'steam') return { embeds: head.embeds, publish: head.publish, done: head.done, allowedMentions: { parse: [] } };
         if (head.kind === 'find') {
             const texts = [];
             if (line.dropped) {
@@ -214,6 +234,7 @@ module.exports = {
         const until = Date.now() + ms;
         while (Date.now() < until && [...this.lines.values()].some(l => l.pumping)) await this.wait(100);
         this.stopped = true;
+        for (const line of this.lines.values()) this.drop(line);
         this.lines.clear();
     }
 };

@@ -13,7 +13,9 @@
         "relay": "000000000000000000",
         "general": "000000000000000000",
         "findplayers": "000000000000000000",
-        "notices": "000000000000000000"
+        "notices": "000000000000000000",
+        "announcements": "000000000000000000",
+        "updates": "000000000000000000"
     },
     "roles": {
         "alpha": "000000000000000000",
@@ -44,6 +46,24 @@
     "presence": {
         "interval": 60000,
         "timeout": 10000
+    },
+    "steam": {
+        "key": "your-steam-web-api-key",
+        "file": "./db/steam.json",
+        "appid": "967460",
+        "group": "103582791463352210",
+        "developers": [ "00000000000000000" ],
+        "interval": 300000,
+        "timeout": 20000,
+        "failures": 3,
+        "catchup": 20,
+        "textmax": 1000,
+        "colours": {
+            "news": 13378082,
+            "info": 5793266,
+            "positive": 5763719,
+            "negative": 15548997
+        }
     },
     "accounts": {
         "session": 1200000,

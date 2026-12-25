@@ -66,7 +66,7 @@ module.exports = {
     token: null,
     tokenat: 0,
     config: null, // config.accounts
-    linked: new Map(), // Discord ID -> { at, account }, the master's answer for a while, null for not linked
+    linked: new Map(), // Discord ID, or steam/ and a Steam ID -> { at, account }, the master's answer for a while, null for not linked
     signintoken: null, // the bot's sign-in on the master
     signinpending: null, // the sign-in under way, which everyone wanting one waits on
 
@@ -188,19 +188,26 @@ module.exports = {
     // the account a member linked, { handle, privilege }, or null; asked of the master at most once every config.accounts.cache,
     // or config.accounts.missing while they have none, as they link on the website without the bot hearing of it
     async lookup(user) {
-        const known = this.linked.get(user);
+        return await this.lookupby('discord', user, user);
+    },
+    // the same for the account someone linked their Steam to, which a master too old to say has none of
+    async lookupsteam(id) {
+        return await this.lookupby('steam', id, `steam/${id}`);
+    },
+    async lookupby(kind, id, key) {
+        const known = this.linked.get(key);
         if (known && Date.now() - known.at < (known.account ? this.config.cache : this.config.missing)) return known.account;
         let account = known ? known.account : null;
         try {
-            const res = await this.request('GET', `/api/v1/accounts/discord/${user}`);
+            const res = await this.request('GET', `/api/v1/accounts/${kind}/${id}`);
             if (res.status === 200 && res.json && res.json.handle) account = { handle: res.json.handle, privilege: res.json.privilege || 'player' };
             else if (res.status === 404) account = null;
         }
         catch (err) {
-            global.log.out(`Accounts: couldn't look up ${user}: ${err.message || err}`); // chat goes on without it
+            global.log.out(`Accounts: couldn't look up ${key}: ${err.message || err}`); // chat goes on without it
         }
         if (this.linked.size > 10000) this.linked.clear();
-        this.linked.set(user, { at: Date.now(), account });
+        this.linked.set(key, { at: Date.now(), account });
         return account;
     }
 };

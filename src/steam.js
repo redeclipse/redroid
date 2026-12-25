@@ -428,7 +428,7 @@ module.exports = {
             this.save();
         }
     },
-    // The names and avatars behind Steam ids; a post goes out without them when they can't be had
+    // The names, avatars and Red Eclipse standing behind Steam ids; a post goes out without them when they can't be had
     async people(ids) {
         const people = new Map(), all = [ ...new Set(ids) ];
         try {
@@ -441,12 +441,19 @@ module.exports = {
         catch (err) {
             global.log.out(`Steam: names couldn't be read: ${err.message}`);
         }
+        // the standing of those who linked Steam to a Red Eclipse account, the first on its own as it may have to sign in to the master
+        const standing = async id => {
+            const account = global.accounts && global.accounts.master ? await global.accounts.lookupsteam(id) : null;
+            if (account) people.set(id, { ...people.get(id), privilege: account.privilege });
+        };
+        if (all.length) await standing(all[0]);
+        await Promise.all(all.slice(1).map(standing));
         return people;
     },
     author(id, people) {
         const p = people.get(id) || {};
-        const developer = this.config.developers.includes(id) ? ' (developer)' : '';
-        return { name: `${(p.personaname || 'A Steam user').slice(0, DISCORD_NAME - developer.length)}${developer}`, url: `${COMMUNITY}/profiles/${id}/`,
+        const standing = this.config.privileges.includes(p.privilege) ? ` (${p.privilege})` : '';
+        return { name: `${(p.personaname || 'A Steam user').slice(0, DISCORD_NAME - standing.length)}${standing}`, url: `${COMMUNITY}/profiles/${id}/`,
             ...p.avatarmedium ? { icon_url: p.avatarmedium } : {} };
     },
 };

@@ -52,7 +52,7 @@
         "file": "./db/steam.json",
         "appid": "967460",
         "group": "103582791463352210",
-        "developers": [ "00000000000000000" ],
+        "privileges": [ "moderator", "administrator", "developer", "founder" ],
         "interval": 300000,
         "timeout": 20000,
         "failures": 3,
